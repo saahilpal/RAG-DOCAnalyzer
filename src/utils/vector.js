@@ -13,7 +13,11 @@ function toVectorLiteral(values, expectedDimension) {
     return numeric;
   });
 
-  return `[${cleaned.join(',')}]`;
+  // L2-normalize so pgvector cosine distance (<=>) is exact.
+  const norm = Math.sqrt(cleaned.reduce((sum, val) => sum + val * val, 0));
+  const normalized = norm > 0 ? cleaned.map((val) => Number((val / norm).toFixed(7))) : cleaned;
+
+  return `[${normalized.join(',')}]`;
 }
 
 module.exports = {

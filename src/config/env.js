@@ -21,7 +21,14 @@ const envSchema = z.object({
   AI_MAX_RETRIES: z.coerce.number().int().nonnegative().default(2),
   AI_RETRY_DELAY_MS: z.coerce.number().int().nonnegative().default(750),
 
-  RETRIEVAL_MODE: z.enum(['fts', 'vector']).default('fts'),
+  RETRIEVAL_MODE: z.enum(['fts', 'vector', 'hybrid']).default('hybrid'),
+  LLM_PROVIDER: z.enum(['gemini', 'ollama']).default('gemini'),
+  EMBEDDING_PROVIDER: z.enum(['gemini', 'ollama']).default('gemini'),
+  OLLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:11434'),
+  OLLAMA_MODEL: z.string().default('qwen3.5:9b-nvfp4'),
+  OLLAMA_EMBEDDING_MODEL: z.string().default('nomic-embed-text'),
+  OLLAMA_NUM_CTX: z.coerce.number().int().positive().default(16384),
+  OLLAMA_SEED: z.coerce.number().int().default(42),
 
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('7d'),
@@ -49,9 +56,10 @@ const envSchema = z.object({
   CHAT_MESSAGE_LIST_LIMIT: z.coerce.number().int().positive().default(200),
   RAG_TOP_K: z.coerce.number().int().positive().default(6),
   RAG_CANDIDATE_PAGE_SIZE: z.coerce.number().int().positive().default(24),
+  RAG_PER_DOC_QUOTA: z.coerce.number().int().nonnegative().default(2),
   RAG_TOKEN_TO_CHAR_RATIO: z.coerce.number().positive().default(4),
-  RAG_CHUNK_TOKENS: z.coerce.number().int().positive().default(1000),
-  RAG_CHUNK_OVERLAP_TOKENS: z.coerce.number().int().nonnegative().default(200),
+  RAG_CHUNK_TOKENS: z.coerce.number().int().positive().default(600),
+  RAG_CHUNK_OVERLAP_TOKENS: z.coerce.number().int().nonnegative().default(120),
 
   ENABLE_DOCUMENT_WORKER: z
     .union([z.boolean(), z.string()])
@@ -109,6 +117,13 @@ module.exports = {
   aiRetryDelayMs: env.AI_RETRY_DELAY_MS,
 
   retrievalMode: env.RETRIEVAL_MODE,
+  llmProvider: env.LLM_PROVIDER,
+  embeddingProvider: env.EMBEDDING_PROVIDER,
+  ollamaBaseUrl: env.OLLAMA_BASE_URL.replace(/\/+$/, ''),
+  ollamaModel: env.OLLAMA_MODEL,
+  ollamaEmbeddingModel: env.OLLAMA_EMBEDDING_MODEL,
+  ollamaNumCtx: env.OLLAMA_NUM_CTX,
+  ollamaSeed: env.OLLAMA_SEED,
 
   jwtSecret: env.JWT_SECRET,
   jwtExpiresIn: env.JWT_EXPIRES_IN,
@@ -138,6 +153,7 @@ module.exports = {
   chatMessageListLimit: env.CHAT_MESSAGE_LIST_LIMIT,
   ragTopK: env.RAG_TOP_K,
   ragCandidatePageSize: Math.max(env.RAG_CANDIDATE_PAGE_SIZE, env.RAG_TOP_K),
+  ragPerDocQuota: env.RAG_PER_DOC_QUOTA,
   ragTokenToCharRatio: env.RAG_TOKEN_TO_CHAR_RATIO,
   chunkSizeTokens: env.RAG_CHUNK_TOKENS,
   chunkOverlapTokens: env.RAG_CHUNK_OVERLAP_TOKENS,

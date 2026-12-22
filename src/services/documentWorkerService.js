@@ -4,7 +4,7 @@ const env = require('../config/env');
 const logger = require('../config/logger');
 const db = require('../database/client');
 const { AppError, badRequest } = require('../utils/errors');
-const { chunkText } = require('../utils/chunkText');
+const { chunkText, chunkPages } = require('../utils/chunkText');
 const { toVectorLiteral } = require('../utils/vector');
 const storageService = require('./storageService');
 const geminiService = require('./geminiService');
@@ -24,9 +24,26 @@ function splitIntoBatches(items, batchSize) {
 }
 
 async function extractPdfData(buffer) {
-  const parsed = await pdfParse(buffer);
+  const pages = [];
+  let pageCounter = 0;
+  let parsed;
+  try {
+    parsed = await pdfParse(buffer, {
+      pagerender: async (pageData) => {
+        pageCounter += 1;
+        const textContent = await pageData.getTextContent();
+        const pageText = textContent.items.map((item) => item.str).join(' ');
+        pages.push({ page: pageCounter, text: pageText });
+        return pageText;
+      },
+    });
+  } catch (err) {
+    // Non-retryable PDF structure / encryption / XRef errors must fail immediately
+    throw badRequest(err?.message || 'Invalid or encrypted PDF.');
+  }
+
   const text = String(parsed?.text || '').trim();
-  const pageCount = Number(parsed?.numpages) || 0;
+  const pageCount = Number(parsed?.numpages) || pages.length || 0;
 
   if (!text) {
     throw badRequest('No readable text found in PDF.');
@@ -42,15 +59,18 @@ async function extractPdfData(buffer) {
 
   return {
     text,
+    pages,
     pageCount,
   };
 }
 
 async function buildChunkRecords(chunks) {
-  if (env.retrievalMode !== 'vector') {
+  if (env.retrievalMode !== 'vector' && env.retrievalMode !== 'hybrid') {
     return chunks.map((chunk) => ({
       chunkIndex: chunk.chunkIndex,
       content: chunk.content,
+      pageStart: chunk.pageStart ?? null,
+      pageEnd: chunk.pageEnd ?? null,
       embedding: null,
     }));
   }
@@ -65,6 +85,8 @@ async function buildChunkRecords(chunks) {
         embeddings.push({
           chunkIndex: batch[index].chunkIndex,
           content: batch[index].content,
+          pageStart: batch[index].pageStart ?? null,
+          pageEnd: batch[index].pageEnd ?? null,
           embedding: vectors[index],
         });
       }
@@ -79,6 +101,8 @@ async function buildChunkRecords(chunks) {
     return chunks.map((chunk) => ({
       chunkIndex: chunk.chunkIndex,
       content: chunk.content,
+      pageStart: chunk.pageStart ?? null,
+      pageEnd: chunk.pageEnd ?? null,
       embedding: null,
     }));
   }
@@ -171,17 +195,17 @@ async function markDocumentIndexed(documentId, pageCount, chunkRecords) {
       const placeholders = [];
 
       chunkRecords.forEach((chunk, index) => {
-        const offset = index * 4;
+        const offset = index * 6;
         const vectorLiteral = chunk.embedding
           ? toVectorLiteral(chunk.embedding, env.embeddingDimension)
           : null;
 
-        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}::vector)`);
-        values.push(documentId, chunk.chunkIndex, chunk.content, vectorLiteral);
+        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}::vector, $${offset + 5}, $${offset + 6})`);
+        values.push(documentId, chunk.chunkIndex, chunk.content, vectorLiteral, chunk.pageStart ?? null, chunk.pageEnd ?? null);
       });
 
       await client.query(
-        `INSERT INTO chunks (document_id, chunk_index, content, embedding)
+        `INSERT INTO chunks (document_id, chunk_index, content, embedding, page_start, page_end)
          VALUES ${placeholders.join(', ')}`,
         values,
       );
@@ -252,8 +276,10 @@ async function scheduleDocumentRetry(document, error, nextAttempt) {
 async function processClaimedDocument(document) {
   try {
     const buffer = await storageService.downloadDocumentBuffer(document.storage_path);
-    const { text, pageCount } = await extractPdfData(buffer);
-    const chunks = chunkText(text, env.chunkSizeTokens, env.chunkOverlapTokens);
+    const { text, pages, pageCount } = await extractPdfData(buffer);
+    const chunks = pages && pages.length > 0
+      ? chunkPages(pages, env.chunkSizeTokens, env.chunkOverlapTokens)
+      : chunkText(text, env.chunkSizeTokens, env.chunkOverlapTokens);
 
     if (chunks.length === 0) {
       throw badRequest('No indexable content found after chunking.');

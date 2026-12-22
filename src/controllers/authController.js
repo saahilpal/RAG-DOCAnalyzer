@@ -37,6 +37,10 @@ async function google(req, res) {
     throw new AppError(401, 'AUTH_INVALID_GOOGLE_TOKEN', 'Invalid Google token. Please sign in again.');
   }
 
+  if (decodedToken.email_verified !== true) {
+    throw new AppError(403, 'AUTH_EMAIL_NOT_VERIFIED', 'Please verify your email address before signing in.');
+  }
+
   const email = String(decodedToken.email || '').trim().toLowerCase();
   const provider = decodedToken?.firebase?.sign_in_provider || 'unknown';
 

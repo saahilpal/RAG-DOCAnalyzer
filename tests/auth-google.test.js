@@ -32,6 +32,7 @@ test('google auth endpoint verifies token, sets cookie, and returns user payload
   mockFirebaseVerifyIdToken(t, async () => ({
     uid: 'google-user-1',
     email: 'user@example.com',
+    email_verified: true,
     name: 'User Example',
     picture: 'https://example.com/avatar.png',
     firebase: {
@@ -69,6 +70,7 @@ test('social auth endpoint accepts GitHub Firebase tokens through the same route
   mockFirebaseVerifyIdToken(t, async () => ({
     uid: 'github-user-1',
     email: 'octo@example.com',
+    email_verified: true,
     name: 'Octo User',
     picture: 'https://example.com/octo.png',
     firebase: {
