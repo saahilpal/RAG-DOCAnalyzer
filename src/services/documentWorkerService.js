@@ -32,7 +32,16 @@ async function extractPdfData(buffer) {
       pagerender: async (pageData) => {
         pageCounter += 1;
         const textContent = await pageData.getTextContent();
-        const pageText = textContent.items.map((item) => item.str).join(' ');
+        let lastY;
+        let pageText = '';
+        for (const item of textContent.items) {
+          if (lastY === item.transform[5] || !lastY) {
+            pageText += item.str;
+          } else {
+            pageText += `\n${item.str}`;
+          }
+          lastY = item.transform[5];
+        }
         pages.push({ page: pageCounter, text: pageText });
         return pageText;
       },

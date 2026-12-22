@@ -69,58 +69,75 @@ function chunkText(text, chunkSizeTokens = 600, overlapTokens = 120) {
 
 function chunkPages(pages, chunkSizeTokens = 600, overlapTokens = 120) {
   if (!Array.isArray(pages) || pages.length === 0) return [];
-  const wordEntries = [];
+  if (chunkSizeTokens <= 0) throw badRequest('chunkSizeTokens must be greater than 0.');
+  if (overlapTokens >= chunkSizeTokens) throw badRequest('chunkOverlapTokens must be smaller than chunkSizeTokens.');
+
+  // Join normalized pages once so chunks are never hard-split at page boundaries,
+  // while keeping each page's [start, end] character range for page_start/page_end.
+  const pageRanges = [];
+  const parts = [];
+  let cursor = 0;
+
   for (const p of pages) {
     const pageNum = Number(p.page) || 1;
     const norm = normalizeText(p.text);
     if (!norm) continue;
-    for (const w of norm.split(/\s+/).filter(Boolean)) {
-      wordEntries.push({ word: w, page: pageNum });
-    }
+    if (parts.length > 0) cursor += 2; // '\n\n' separator
+    const start = cursor;
+    const end = start + norm.length;
+    pageRanges.push({ page: pageNum, start, end });
+    parts.push(norm);
+    cursor = end;
   }
-  if (wordEntries.length === 0) return [];
-  if (chunkSizeTokens <= 0) throw badRequest('chunkSizeTokens must be greater than 0.');
-  if (overlapTokens >= chunkSizeTokens) throw badRequest('chunkOverlapTokens must be smaller than chunkSizeTokens.');
+
+  if (parts.length === 0) return [];
+  const fullText = parts.join('\n\n');
+  const tokenEntries = [...fullText.matchAll(/\S+/g)].map((m) => ({
+    word: m[0],
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
+  if (tokenEntries.length === 0) return [];
 
   const chunks = [];
   const step = chunkSizeTokens - overlapTokens;
   let chunkIndex = 0;
 
-  for (let start = 0; start < wordEntries.length; start += step) {
-    const end = Math.min(start + chunkSizeTokens, wordEntries.length);
-    const slice = wordEntries.slice(start, end);
-    // Split slice if > MAX_CHUNK_CHARS while preserving per-word page tracking
-    let curWords = [];
-    let curPages = [];
+  const pushPart = (entries) => {
+    if (entries.length === 0) return;
+    const partStart = entries[0].start;
+    const partEnd = entries[entries.length - 1].end;
+    const overlapping = pageRanges.filter((pr) => pr.end > partStart && pr.start < partEnd);
+    const pageStart = overlapping[0]?.page ?? pageRanges[0].page;
+    const pageEnd = overlapping[overlapping.length - 1]?.page ?? pageStart;
+    chunks.push({
+      chunkIndex: chunkIndex++,
+      content: entries.map((e) => e.word).join(' '),
+      pageStart,
+      pageEnd,
+    });
+  };
+
+  for (let start = 0; start < tokenEntries.length; start += step) {
+    const end = Math.min(start + chunkSizeTokens, tokenEntries.length);
+    const slice = tokenEntries.slice(start, end);
+    let current = [];
     let len = 0;
     for (const item of slice) {
-      const add = curWords.length === 0 ? item.word.length : item.word.length + 1;
-      if (curWords.length > 0 && len + add > MAX_CHUNK_CHARS) {
-        chunks.push({
-          chunkIndex: chunkIndex++,
-          content: curWords.join(' '),
-          pageStart: curPages[0],
-          pageEnd: curPages[curPages.length - 1],
-        });
-        curWords = [item.word];
-        curPages = [item.page];
+      const add = current.length === 0 ? item.word.length : item.word.length + 1;
+      if (current.length > 0 && len + add > MAX_CHUNK_CHARS) {
+        pushPart(current);
+        current = [item];
         len = item.word.length;
       } else {
-        curWords.push(item.word);
-        curPages.push(item.page);
+        current.push(item);
         len += add;
       }
     }
-    if (curWords.length > 0) {
-      chunks.push({
-        chunkIndex: chunkIndex++,
-        content: curWords.join(' '),
-        pageStart: curPages[0],
-        pageEnd: curPages[curPages.length - 1],
-      });
-    }
-    if (end >= wordEntries.length) break;
+    pushPart(current);
+    if (end >= tokenEntries.length) break;
   }
+
   return chunks;
 }
 
