@@ -197,7 +197,7 @@ async function checkGeminiReady() {
         ],
         generationConfig: {
           temperature: 0,
-          maxOutputTokens: 3,
+          maxOutputTokens: 64,
         },
       }),
       Math.min(env.aiTimeoutMs, 5_000),
