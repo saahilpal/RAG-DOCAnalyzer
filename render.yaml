@@ -36,7 +36,7 @@ services:
       - key: AI_TIMEOUT_MS
         value: 12000
       - key: RETRIEVAL_MODE
-        value: fts
+        value: hybrid
       - key: JWT_SECRET
         sync: false
       - key: JWT_EXPIRES_IN
@@ -81,14 +81,16 @@ services:
         value: 200
       - key: RAG_TOP_K
         value: 6
+      - key: RAG_PER_DOC_QUOTA
+        value: 2
       - key: RAG_CANDIDATE_PAGE_SIZE
         value: 24
       - key: RAG_TOKEN_TO_CHAR_RATIO
         value: 4
       - key: RAG_CHUNK_TOKENS
-        value: 1000
+        value: 600
       - key: RAG_CHUNK_OVERLAP_TOKENS
-        value: 200
+        value: 120
       - key: ENABLE_DOCUMENT_WORKER
         value: true
       - key: WORKER_POLL_INTERVAL_MS
