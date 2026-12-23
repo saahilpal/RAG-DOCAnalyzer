@@ -67,77 +67,128 @@ function chunkText(text, chunkSizeTokens = 600, overlapTokens = 120) {
   return chunks;
 }
 
+const TARGET_CHUNK_CHARS = 1600;
+
+function normalizeLine(s) {
+  return String(s || '').replace(/[\t ]+/g, ' ').trim();
+}
+
+function isHeadingOrClause(line) {
+  return /^(?:Rule|Section|Clause|Article|Chapter|Part|Table|Figure)\s+\d+|^\d+(?:\.\d+){0,3}[).:\s]|^[A-Z][A-Z0-9\s\-–:]{4,60}$/.test(line);
+}
+
+function isTableRow(line) {
+  if (!line || line.length > 140) return false;
+  if (/\|/.test(line)) return true;
+  const numMatches = line.match(/\b\d+(?:\.\d+)?%?\b/g) || [];
+  return numMatches.length >= 2 && line.length <= 120;
+}
+
+function groupStructuredBlocks(pages) {
+  const lines = [];
+  for (const p of pages) {
+    const pageNum = Number(p.page) || 1;
+    for (const rawLine of String(p.text || '').replace(/\r/g, '\n').split('\n')) {
+      const text = normalizeLine(rawLine);
+      if (text) lines.push({ text, page: pageNum });
+    }
+  }
+  if (lines.length === 0) return [];
+
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (isTableRow(lines[i].text)) {
+      const tbl = [lines[i]];
+      i += 1;
+      while (i < lines.length && isTableRow(lines[i].text)) {
+        tbl.push(lines[i]);
+        i += 1;
+      }
+      let cur = [];
+      let len = 0;
+      for (const row of tbl) {
+        const add = cur.length === 0 ? row.text.length : row.text.length + 1;
+        if (cur.length > 0 && len + add > MAX_CHUNK_CHARS) {
+          blocks.push({ text: cur.map((r) => r.text).join('\n'), pageStart: cur[0].page, pageEnd: cur[cur.length - 1].page, isTable: true });
+          cur = [row];
+          len = row.text.length;
+        } else {
+          cur.push(row);
+          len += add;
+        }
+      }
+      if (cur.length > 0) {
+        blocks.push({ text: cur.map((r) => r.text).join('\n'), pageStart: cur[0].page, pageEnd: cur[cur.length - 1].page, isTable: true });
+      }
+      continue;
+    }
+
+    if (isHeadingOrClause(lines[i].text) && i + 1 < lines.length) {
+      const combined = `${lines[i].text}\n${lines[i + 1].text}`;
+      if (combined.length <= MAX_CHUNK_CHARS) {
+        blocks.push({ text: combined, pageStart: lines[i].page, pageEnd: lines[i + 1].page, isTable: false });
+        i += 2;
+        continue;
+      }
+    }
+
+    const line = lines[i];
+    if (line.text.length <= MAX_CHUNK_CHARS) {
+      blocks.push({ text: line.text, pageStart: line.page, pageEnd: line.page, isTable: false });
+    } else {
+      for (let off = 0; off < line.text.length; off += MAX_CHUNK_CHARS - 200) {
+        blocks.push({ text: line.text.slice(off, off + MAX_CHUNK_CHARS), pageStart: line.page, pageEnd: line.page, isTable: false });
+      }
+    }
+    i += 1;
+  }
+  return blocks;
+}
+
 function chunkPages(pages, chunkSizeTokens = 600, overlapTokens = 120) {
   if (!Array.isArray(pages) || pages.length === 0) return [];
   if (chunkSizeTokens <= 0) throw badRequest('chunkSizeTokens must be greater than 0.');
   if (overlapTokens >= chunkSizeTokens) throw badRequest('chunkOverlapTokens must be smaller than chunkSizeTokens.');
 
-  // Join normalized pages once so chunks are never hard-split at page boundaries,
-  // while keeping each page's [start, end] character range for page_start/page_end.
-  const pageRanges = [];
-  const parts = [];
-  let cursor = 0;
+  const blocks = groupStructuredBlocks(pages);
+  if (blocks.length === 0) return [];
 
-  for (const p of pages) {
-    const pageNum = Number(p.page) || 1;
-    const norm = normalizeText(p.text);
-    if (!norm) continue;
-    if (parts.length > 0) cursor += 2; // '\n\n' separator
-    const start = cursor;
-    const end = start + norm.length;
-    pageRanges.push({ page: pageNum, start, end });
-    parts.push(norm);
-    cursor = end;
-  }
-
-  if (parts.length === 0) return [];
-  const fullText = parts.join('\n\n');
-  const tokenEntries = [...fullText.matchAll(/\S+/g)].map((m) => ({
-    word: m[0],
-    start: m.index,
-    end: m.index + m[0].length,
-  }));
-  if (tokenEntries.length === 0) return [];
-
+  // Pack table and heading+clause blocks up to TARGET_CHUNK_CHARS (capped at MAX_CHUNK_CHARS),
+  // carrying 1 trailing prose block as overlap while preserving page_start / page_end.
   const chunks = [];
-  const step = chunkSizeTokens - overlapTokens;
   let chunkIndex = 0;
+  let curBlocks = [];
+  let curLen = 0;
 
-  const pushPart = (entries) => {
-    if (entries.length === 0) return;
-    const partStart = entries[0].start;
-    const partEnd = entries[entries.length - 1].end;
-    const overlapping = pageRanges.filter((pr) => pr.end > partStart && pr.start < partEnd);
-    const pageStart = overlapping[0]?.page ?? pageRanges[0].page;
-    const pageEnd = overlapping[overlapping.length - 1]?.page ?? pageStart;
+  const flush = () => {
+    if (curBlocks.length === 0) return;
     chunks.push({
       chunkIndex: chunkIndex++,
-      content: entries.map((e) => e.word).join(' '),
-      pageStart,
-      pageEnd,
+      content: curBlocks.map((b) => b.text).join(' '),
+      pageStart: curBlocks[0].pageStart,
+      pageEnd: curBlocks[curBlocks.length - 1].pageEnd,
     });
   };
 
-  for (let start = 0; start < tokenEntries.length; start += step) {
-    const end = Math.min(start + chunkSizeTokens, tokenEntries.length);
-    const slice = tokenEntries.slice(start, end);
-    let current = [];
-    let len = 0;
-    for (const item of slice) {
-      const add = current.length === 0 ? item.word.length : item.word.length + 1;
-      if (current.length > 0 && len + add > MAX_CHUNK_CHARS) {
-        pushPart(current);
-        current = [item];
-        len = item.word.length;
+  for (const b of blocks) {
+    const add = curBlocks.length === 0 ? b.text.length : b.text.length + 1;
+    if (curBlocks.length > 0 && (curLen + add > TARGET_CHUNK_CHARS || curLen + add > MAX_CHUNK_CHARS)) {
+      flush();
+      const tail = curBlocks[curBlocks.length - 1];
+      if (!tail.isTable && !b.isTable && tail.text.length + b.text.length + 1 <= MAX_CHUNK_CHARS) {
+        curBlocks = [tail, b];
+        curLen = tail.text.length + 1 + b.text.length;
       } else {
-        current.push(item);
-        len += add;
+        curBlocks = [b];
+        curLen = b.text.length;
       }
+    } else {
+      curBlocks.push(b);
+      curLen += add;
     }
-    pushPart(current);
-    if (end >= tokenEntries.length) break;
   }
-
+  flush();
   return chunks;
 }
 
