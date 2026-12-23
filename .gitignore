@@ -47,6 +47,8 @@ cloudflared-*
 /docs/rag.md
 evals/results/
 evals/reports/
+.agents/
+skills-lock.json
 .synap/
 .synapse/
 .synapse/*-wal
