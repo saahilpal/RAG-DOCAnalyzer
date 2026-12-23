@@ -49,7 +49,13 @@ function ChatBubbleComponent({ role, content, timestamp, streaming = false }: Ch
               isUser ? 'text-[var(--background-strong)]' : 'text-[var(--foreground)]',
             )}
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              skipHtml
+              components={{ img: () => null }}
+            >
+              {content}
+            </ReactMarkdown>
             {streaming && !isUser ? (
               <span className="ml-1 inline-block h-4 w-0.5 animate-pulse bg-[var(--foreground)] align-middle" />
             ) : null}

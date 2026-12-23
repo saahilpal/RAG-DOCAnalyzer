@@ -8,7 +8,28 @@ function normalizeText(text) {
     .trim();
 }
 
-function chunkText(text, chunkSizeTokens, overlapTokens) {
+const MAX_CHUNK_CHARS = 2200;
+
+function splitOversizedChunk(words, maxChars = MAX_CHUNK_CHARS) {
+  const parts = [];
+  let current = [];
+  let len = 0;
+  for (const w of words) {
+    const add = current.length === 0 ? w.length : w.length + 1;
+    if (current.length > 0 && len + add > maxChars) {
+      parts.push(current.join(' '));
+      current = [w];
+      len = w.length;
+    } else {
+      current.push(w);
+      len += add;
+    }
+  }
+  if (current.length > 0) parts.push(current.join(' '));
+  return parts;
+}
+
+function chunkText(text, chunkSizeTokens = 600, overlapTokens = 120) {
   const normalized = normalizeText(text);
   if (!normalized) {
     return [];
@@ -26,16 +47,19 @@ function chunkText(text, chunkSizeTokens, overlapTokens) {
 
   const chunks = [];
   const step = chunkSizeTokens - overlapTokens;
+  let chunkIndex = 0;
 
-  for (let start = 0, chunkIndex = 0; start < tokens.length; start += step, chunkIndex += 1) {
+  for (let start = 0; start < tokens.length; start += step) {
     const end = Math.min(start + chunkSizeTokens, tokens.length);
-    const content = tokens.slice(start, end).join(' ').trim();
-
-    if (content) {
-      chunks.push({
-        chunkIndex,
-        content,
-      });
+    const slice = tokens.slice(start, end);
+    for (const content of splitOversizedChunk(slice)) {
+      if (content) {
+        chunks.push({
+          chunkIndex,
+          content,
+        });
+        chunkIndex += 1;
+      }
     }
 
     if (end >= tokens.length) {

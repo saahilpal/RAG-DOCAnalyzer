@@ -21,7 +21,7 @@ const envSchema = z.object({
   AI_MAX_RETRIES: z.coerce.number().int().nonnegative().default(2),
   AI_RETRY_DELAY_MS: z.coerce.number().int().nonnegative().default(750),
 
-  RETRIEVAL_MODE: z.enum(['fts', 'vector']).default('fts'),
+  RETRIEVAL_MODE: z.enum(['fts', 'vector', 'hybrid']).default('hybrid'),
 
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('7d'),
@@ -48,10 +48,11 @@ const envSchema = z.object({
   CHAT_HISTORY_LIMIT: z.coerce.number().int().positive().default(8),
   CHAT_MESSAGE_LIST_LIMIT: z.coerce.number().int().positive().default(200),
   RAG_TOP_K: z.coerce.number().int().positive().default(6),
+  RAG_PER_DOC_QUOTA: z.coerce.number().int().nonnegative().default(2),
   RAG_CANDIDATE_PAGE_SIZE: z.coerce.number().int().positive().default(24),
   RAG_TOKEN_TO_CHAR_RATIO: z.coerce.number().positive().default(4),
-  RAG_CHUNK_TOKENS: z.coerce.number().int().positive().default(1000),
-  RAG_CHUNK_OVERLAP_TOKENS: z.coerce.number().int().nonnegative().default(200),
+  RAG_CHUNK_TOKENS: z.coerce.number().int().positive().default(600),
+  RAG_CHUNK_OVERLAP_TOKENS: z.coerce.number().int().nonnegative().default(120),
 
   ENABLE_DOCUMENT_WORKER: z
     .union([z.boolean(), z.string()])
@@ -137,6 +138,7 @@ module.exports = {
   chatHistoryLimit: env.CHAT_HISTORY_LIMIT,
   chatMessageListLimit: env.CHAT_MESSAGE_LIST_LIMIT,
   ragTopK: env.RAG_TOP_K,
+  ragPerDocQuota: env.RAG_PER_DOC_QUOTA,
   ragCandidatePageSize: Math.max(env.RAG_CANDIDATE_PAGE_SIZE, env.RAG_TOP_K),
   ragTokenToCharRatio: env.RAG_TOKEN_TO_CHAR_RATIO,
   chunkSizeTokens: env.RAG_CHUNK_TOKENS,
