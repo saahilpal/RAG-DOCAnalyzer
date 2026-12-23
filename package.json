@@ -12,7 +12,14 @@
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:lint": "npm --prefix frontend run lint",
     "frontend:build": "npm --prefix frontend run build",
-    "frontend:test": "npm --prefix frontend run test"
+    "frontend:test": "npm --prefix frontend run test",
+    "eval:setup": "node evals/src/setup.js",
+    "eval:run": "node evals/src/runner.js",
+    "eval:all": "node evals/src/runner.js --suite all",
+    "eval:compare": "node evals/src/compare.js",
+    "eval:report": "node evals/src/report.js",
+    "eval:show": "node evals/src/show.js",
+    "eval:check": "node evals/src/check.js"
   },
   "keywords": [
     "rag",

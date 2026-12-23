@@ -1,0 +1,47 @@
+{
+  "baseline": {
+    "retrievalMode": "fts",
+    "ftsRequireMatch": false,
+    "topK": 6,
+    "candidateSize": 24,
+    "chunkTokens": 1000,
+    "chunkOverlap": 200,
+    "perDocQuota": 0,
+    "historyLimit": 10,
+    "embeddingModel": "nomic-embed-text",
+    "taskType": "RETRIEVAL_QUERY",
+    "promptVersion": "v1-baseline",
+    "queryRewriting": false,
+    "reranker": false
+  },
+  "vector_600": {
+    "retrievalMode": "vector",
+    "ftsRequireMatch": true,
+    "topK": 6,
+    "candidateSize": 24,
+    "chunkTokens": 600,
+    "chunkOverlap": 120,
+    "perDocQuota": 0,
+    "historyLimit": 10,
+    "embeddingModel": "nomic-embed-text",
+    "taskType": "RETRIEVAL_QUERY",
+    "promptVersion": "v1-baseline",
+    "queryRewriting": false,
+    "reranker": false
+  },
+  "hybrid_rrf_quota": {
+    "retrievalMode": "hybrid",
+    "ftsRequireMatch": true,
+    "topK": 6,
+    "candidateSize": 24,
+    "chunkTokens": 600,
+    "chunkOverlap": 120,
+    "perDocQuota": 2,
+    "historyLimit": 10,
+    "embeddingModel": "nomic-embed-text",
+    "taskType": "RETRIEVAL_QUERY",
+    "promptVersion": "v1-baseline",
+    "queryRewriting": false,
+    "reranker": false
+  }
+}
